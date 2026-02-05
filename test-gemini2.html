@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini 3 Assistant</title>
+    <style>
+        :root {
+            --primary-bg: #1a0b2e;
+            --app-bar: #2d0a4e;
+            --glass-bg: rgba(255, 255, 255, 0.1);
+            --glass-border: rgba(255, 255, 255, 0.15);
+            --accent-color: #a855f7;
+        }
+
+        body, html {
+            height: 100%; margin: 0; font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at top right, #3b0764, #0f0720);
+            display: flex; align-items: center; justify-content: center;
+        }
+
+        .app-container {
+            width: 380px; height: 780px;
+            background: rgba(20, 10, 40, 0.6);
+            backdrop-filter: blur(25px);
+            border: 1px solid var(--glass-border);
+            border-radius: 32px;
+            display: flex; flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 40px 100px rgba(0,0,0,0.6);
+        }
+
+        .app-bar {
+            background: var(--app-bar);
+            padding: 24px 20px;
+            text-align: center;
+            border-bottom: 1px solid var(--glass-border);
+        }
+
+        .app-bar h2 { margin: 0; font-size: 18px; color: white; font-weight: 500; }
+
+        #chat-window {
+            flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px;
+            scrollbar-width: none;
+        }
+
+        .message-wrapper { display: flex; flex-direction: column; position: relative; max-width: 85%; }
+        .user-wrapper { align-self: flex-end; }
+        .bot-wrapper { align-self: flex-start; }
+
+        .message {
+            padding: 14px 18px; border-radius: 22px; font-size: 14.5px; line-height: 1.5;
+            animation: fadeIn 0.3s ease; position: relative;
+        }
+
+        .bot-msg { background: var(--glass-bg); color: #e9d5ff; border: 1px solid var(--glass-border); border-bottom-left-radius: 4px; }
+        .user-msg { background: var(--accent-color); color: white; border-bottom-right-radius: 4px; }
+
+        /* Action Buttons (Copy/Edit) */
+        .msg-actions {
+            display: flex; gap: 8px; margin-top: 4px; opacity: 0; transition: opacity 0.2s;
+            padding: 0 5px;
+        }
+        .message-wrapper:hover .msg-actions { opacity: 1; }
+        .action-btn {
+            background: none; border: none; color: #a8a8a8; cursor: pointer; font-size: 11px; text-transform: uppercase;
+        }
+        .action-btn:hover { color: white; }
+
+        /* Loading Dots */
+        .typing { display: flex; gap: 4px; padding: 10px; }
+        .dot { width: 6px; height: 6px; background: #e9d5ff; border-radius: 50%; opacity: 0.4; animation: blink 1.4s infinite; }
+        .dot:nth-child(2) { animation-delay: 0.2s; }
+        .dot:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes blink { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
+
+        /* Input Area */
+        .input-section { padding: 20px; background: rgba(0,0,0,0.2); }
+        .input-wrapper {
+            display: flex; align-items: center; background: rgba(255,255,255,0.08); 
+            border-radius: 28px; padding: 8px 16px; border: 1px solid var(--glass-border);
+        }
+        input[type="text"] { flex: 1; background: none; border: none; color: white; padding: 10px; outline: none; }
+
+        .upload-btn {
+            background: #ffffff; color: #2d0a4e; width: 32px; height: 32px; 
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            cursor: pointer; font-size: 18px; font-weight: bold; margin-right: 10px;
+        }
+        .send-btn { background: none; border: none; color: var(--accent-color); font-size: 22px; cursor: pointer; }
+
+        #preview-container { padding: 0 20px; display: none; margin-bottom: 10px; }
+        #image-preview { width: 80px; height: 80px; object-fit: cover; border-radius: 12px; border: 2px solid var(--accent-color); }
+        
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div class="app-bar"><h2>Gemini 3 Assistant</h2></div>
+    <div id="chat-window">
+        <div class="message-wrapper bot-wrapper">
+            <div class="message bot-msg">Hello! I'm ready to help. Type below or upload an image.</div>
+        </div>
+    </div>
+
+    <div class="input-section">
+        <div id="preview-container"><img id="image-preview" src=""></div>
+        <div class="input-wrapper">
+            <input type="file" id="file-input" accept="image/*" style="display: none;">
+            <div class="upload-btn" onclick="document.getElementById('file-input').click()">+</div>
+            <input type="text" id="userInput" placeholder="Type your question..." onkeypress="handleKeyPress(event)">
+            <button class="send-btn" onclick="askGemini()">➤</button>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import { GoogleGenerativeAI } from "https://esm.run/@google/generative-ai";
+
+    const API_KEY = "AIzaSyBiJCThKEVpAYFSugBw1gFITkeAOWb0IbM"; 
+    const genAI = new GoogleGenerativeAI(API_KEY);
+    const fileInput = document.getElementById('file-input');
+    const previewContainer = document.getElementById('preview-container');
+    const imagePreview = document.getElementById('image-preview');
+
+    window.handleKeyPress = (e) => { if (e.key === 'Enter') askGemini(); };
+
+    fileInput.onchange = () => {
+        const [file] = fileInput.files;
+        if (file) {
+            imagePreview.src = URL.createObjectURL(file);
+            previewContainer.style.display = "block";
+        }
+    }
+
+    async function fileToGenerativePart(file) {
+        const base64Data = new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result.split(',')[1]);
+            reader.readAsDataURL(file);
+        });
+        return { inlineData: { data: await base64Data, mimeType: file.type } };
+    }
+
+    window.askGemini = async function() {
+        const inputField = document.getElementById("userInput");
+        const text = inputField.value;
+        const file = fileInput.files[0];
+        if (!text && !file) return;
+
+        addMessage(text || "Analyzing image...", 'user-msg');
+        inputField.value = "";
+        previewContainer.style.display = "none";
+
+        const loadingDiv = showLoading();
+
+        try {
+            const model = genAI.getGenerativeModel({ model: "gemini-3-flash-preview" });
+            let result;
+
+            if (file) {
+                const imgPart = await fileToGenerativePart(file);
+                result = await model.generateContent([text || "Describe this.", imgPart]);
+                fileInput.value = ""; 
+            } else {
+                result = await model.generateContent(text);
+            }
+
+            const response = await result.response;
+            loadingDiv.remove();
+            addMessage(response.text(), 'bot-msg');
+        } catch (e) {
+            loadingDiv.remove();
+            addMessage("Error: " + e.message, 'bot-msg');
+        }
+    }
+
+    function showLoading() {
+        const chat = document.getElementById("chat-window");
+        const div = document.createElement("div");
+        div.className = "message-wrapper bot-wrapper";
+        div.innerHTML = `<div class="message bot-msg typing"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>`;
+        chat.appendChild(div);
+        chat.scrollTop = chat.scrollHeight;
+        return div;
+    }
+
+    function addMessage(text, type) {
+        const chat = document.getElementById("chat-window");
+        const wrapper = document.createElement("div");
+        wrapper.className = `message-wrapper ${type === 'user-msg' ? 'user-wrapper' : 'bot-wrapper'}`;
+        
+        const isBot = type === 'bot-msg';
+        wrapper.innerHTML = `
+            <div class="message ${type}">${text}</div>
+            <div class="msg-actions">
+                <button class="action-btn" onclick="copyText(this)">Copy</button>
+                ${!isBot ? `<button class="action-btn" onclick="editMsg(this)">Edit</button>` : ''}
+            </div>
+        `;
+        
+        chat.appendChild(wrapper);
+        chat.scrollTop = chat.scrollHeight;
+    }
+
+    window.copyText = (btn) => {
+        const text = btn.parentElement.previousElementSibling.innerText;
+        navigator.clipboard.writeText(text);
+        btn.innerText = "Copied!";
+        setTimeout(() => btn.innerText = "Copy", 2000);
+    };
+
+    window.editMsg = (btn) => {
+        const text = btn.parentElement.previousElementSibling.innerText;
+        document.getElementById("userInput").value = text;
+        document.getElementById("userInput").focus();
+    };
+</script>
+
+</body>
+</html>

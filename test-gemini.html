@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Gemini 3 Test Page</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; max-width: 600px; margin: auto; }
+        #output { background: #f4f4f4; padding: 15px; border-radius: 8px; margin-top: 20px; min-height: 50px; }
+        button { padding: 10px 20px; cursor: pointer; background: #4285f4; color: white; border: none; border-radius: 4px; }
+    </style>
+</head>
+<body>
+    <h2>Gemini 3 API Tester</h2>
+    <input type="text" id="userInput" placeholder="Ask Gemini something..." style="width: 80%; padding: 10px;">
+    <button onclick="askGemini()">Ask</button>
+
+    <div id="output">Results will appear here...</div>
+
+    <script type="module">
+        import { GoogleGenerativeAI } from "https://esm.run/@google/generative-ai";
+
+        // 1. REPLACE THIS WITH YOUR API KEY
+        const API_KEY = "AIzaSyBiJCThKEVpAYFSugBw1gFITkeAOWb0IbM";
+        const genAI = new GoogleGenerativeAI(API_KEY);
+
+        window.askGemini = async function() {
+            const outElement = document.getElementById("output");
+            const prompt = document.getElementById("userInput").value;
+            
+            outElement.innerText = "Thinking...";
+
+            try {
+                // 2. Use the Gemini 3 model (check documentation for exact version name)
+                const model = genAI.getGenerativeModel({ model: "gemini-3-flash-preview" });
+                
+                const result = await model.generateContent(prompt);
+                const response = await result.response;
+                outElement.innerText = response.text();
+            } catch (error) {
+                outElement.innerText = "Error: " + error.message;
+            }
+        }
+    </script>
+</body>
+</html>
